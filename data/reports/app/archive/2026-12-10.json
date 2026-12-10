@@ -30,10 +30,10 @@
     ]
   },
   "weights": {
-    "gold": 0.1523,
-    "bitcoin": 0.0581,
-    "kospi": 0.2487,
-    "kosdaq": 0.3909,
-    "nasdaq": 0.15
+    "gold": 0.1551,
+    "bitcoin": 0.0579,
+    "kospi": 0.2479,
+    "kosdaq": 0.3896,
+    "nasdaq": 0.1495
   }
 }
