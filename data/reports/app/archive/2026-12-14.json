@@ -17,7 +17,7 @@
       },
       {
         "label": "원/달러",
-        "value": "1327.1"
+        "value": "1326.8"
       }
     ],
     "paragraphs": [
@@ -29,10 +29,10 @@
     ]
   },
   "weights": {
-    "gold": 0.1708,
-    "bitcoin": 0.0589,
-    "kospi": 0.1954,
-    "kosdaq": 0.4323,
-    "nasdaq": 0.1426
+    "gold": 0.1694,
+    "bitcoin": 0.059,
+    "kospi": 0.1957,
+    "kosdaq": 0.433,
+    "nasdaq": 0.1428
   }
 }
