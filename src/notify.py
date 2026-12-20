@@ -4,6 +4,7 @@ import os
 import socket
 import smtplib
 import ssl
+import subprocess
 import time
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -11,7 +12,7 @@ from email.utils import formataddr
 from pathlib import Path
 
 from .calendar_kr import mail_day_status
-from .config import REPORTS_DIR, mail_settings
+from .config import REPORTS_DIR, ROOT, mail_settings
 from .news_digest import build_html, build_text, kst_today, load_subscribers, mail_subject
 
 MAIL_SENT_PATH = REPORTS_DIR / "mail_sent.txt"
@@ -23,10 +24,41 @@ def _write_status(ok: bool, message: str) -> str:
     return message
 
 
+def _read_sent_stamp(path: Path) -> str:
+    if not path.exists():
+        return ""
+    try:
+        return path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def _remote_sent_stamp() -> str:
+    try:
+        subprocess.run(
+            ["git", "fetch", "origin", "main"],
+            check=False,
+            capture_output=True,
+            timeout=30,
+            cwd=ROOT,
+        )
+        out = subprocess.check_output(
+            ["git", "show", "origin/main:data/reports/mail_sent.txt"],
+            text=True,
+            timeout=15,
+            cwd=ROOT,
+        )
+        return out.strip()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def _already_sent(asof: str) -> bool:
-    if not asof or not MAIL_SENT_PATH.exists():
+    if not asof:
         return False
-    return MAIL_SENT_PATH.read_text(encoding="utf-8").strip() == asof
+    if _read_sent_stamp(MAIL_SENT_PATH) == asof:
+        return True
+    return _remote_sent_stamp() == asof
 
 
 def _mark_sent(asof: str) -> None:

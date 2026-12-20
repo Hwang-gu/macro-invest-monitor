@@ -36,6 +36,11 @@ jobs:
       TED_SEND_MAIL: ${{ github.event_name == 'schedule' && github.event.schedule != '30 21 * * 0-4' && '1' || inputs.send_mail && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+      - name: Sync latest main
+        run: git pull --ff-only origin main
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -63,12 +68,52 @@ jobs:
         run: |
           git config user.name "github-actions"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          if [ -f data/reports/news_digest.json ]; then git add -f data/reports/news_digest.json; fi
-          if [ -f data/reports/mail_sent.txt ]; then git add -f data/reports/mail_sent.txt; fi
-          git diff --cached --quiet && exit 0
-          git commit -m "morning mail $(date -u +%Y-%m-%dT%H:%M)"
+          TODAY=$(TZ=Asia/Seoul date +%Y-%m-%d)
+          LOCAL_SENT=""
+          if [ -f data/reports/mail_sent.txt ]; then
+            LOCAL_SENT=$(tr -d '\r' < data/reports/mail_sent.txt | head -n 1)
+          fi
+          if [ -f data/reports/news_digest.json ]; then
+            cp data/reports/news_digest.json /tmp/news_digest.json
+          fi
+          if [ -f data/reports/mail_sent.txt ]; then
+            cp data/reports/mail_sent.txt /tmp/mail_sent.txt
+          fi
           for i in 1 2 3 4 5; do
-            git pull --rebase origin main && git push && exit 0
+            git fetch origin main
+            git reset --hard origin/main
+            REMOTE_SENT=""
+            if [ -f data/reports/mail_sent.txt ]; then
+              REMOTE_SENT=$(tr -d '\r' < data/reports/mail_sent.txt | head -n 1)
+            fi
+            if [ -f /tmp/news_digest.json ]; then
+              LOCAL_ASOF=$(python -c "import json; print(json.load(open('/tmp/news_digest.json', encoding='utf-8')).get('asof',''))")
+              REMOTE_ASOF=""
+              if [ -f data/reports/news_digest.json ]; then
+                REMOTE_ASOF=$(python -c "import json; print(json.load(open('data/reports/news_digest.json', encoding='utf-8')).get('asof',''))")
+              fi
+              if [ "$LOCAL_ASOF" = "$TODAY" ] && [ "$REMOTE_ASOF" != "$TODAY" ]; then
+                cp /tmp/news_digest.json data/reports/news_digest.json
+              elif [ "$LOCAL_ASOF" = "$TODAY" ] && [ "$REMOTE_ASOF" = "$TODAY" ] && [ "$LOCAL_SENT" = "$TODAY" ]; then
+                cp /tmp/news_digest.json data/reports/news_digest.json
+              fi
+            fi
+            if [ "$LOCAL_SENT" = "$TODAY" ]; then
+              printf '%s\n' "$TODAY" > data/reports/mail_sent.txt
+            elif [ "$REMOTE_SENT" = "$TODAY" ]; then
+              printf '%s\n' "$TODAY" > data/reports/mail_sent.txt
+            elif [ -f /tmp/mail_sent.txt ]; then
+              cp /tmp/mail_sent.txt data/reports/mail_sent.txt
+            fi
+            git add -f data/reports/news_digest.json data/reports/mail_sent.txt
+            if git diff --cached --quiet; then
+              exit 0
+            fi
+            git commit -m "morning mail $(date -u +%Y-%m-%dT%H:%M)"
+            if git push origin HEAD:main; then
+              exit 0
+            fi
             sleep 8
           done
-          git push
+          echo "발송 기록 저장에 실패했습니다."
+          exit 1

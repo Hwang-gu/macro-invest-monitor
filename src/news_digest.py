@@ -224,9 +224,11 @@ def _split_keywords(raw: Any) -> list[str]:
 
 
 def fetch_hot_news(keyword: str, limit: int = NEWS_PER_KEYWORD) -> list[dict[str, Any]]:
-    cached = _digest_articles(keyword)
-    if cached:
-        return cached[:limit]
+    digest = _load_digest()
+    keywords = digest.get("keywords") if isinstance(digest, dict) else None
+    if isinstance(keywords, dict) and digest.get("asof") == kst_today():
+        if any(str(key).casefold() == keyword.casefold() for key in keywords):
+            return _relevant_articles(_digest_articles(keyword), keyword)[:limit]
     mem = _CACHE.get(keyword)
     if mem is not None:
         return mem[:limit]
@@ -403,6 +405,14 @@ def _digest_articles(keyword: str) -> list[dict[str, Any]]:
     return [row for row in rows if isinstance(row, dict) and row.get("title") and row.get("url")]
 
 
+def _article_relevant(row: dict[str, Any], keyword: str) -> bool:
+    return _matches_keyword(str(row.get("title") or ""), keyword)
+
+
+def _relevant_articles(rows: list[dict[str, Any]], keyword: str) -> list[dict[str, Any]]:
+    return [row for row in rows if _article_relevant(row, keyword)]
+
+
 def _load_digest(allow_stale: bool = False) -> dict[str, Any]:
     global _DIGEST
     if _DIGEST is not None and not allow_stale:
@@ -438,6 +448,10 @@ def _collect_keyword_news(keyword: str, limit: int) -> list[dict[str, Any]]:
         articles = _merge_unique(articles, _fetch_bing_news(keyword))
     if len(articles) < 12:
         articles = _merge_unique(articles, _fetch_bing_news(keyword))
+    articles = _relevant_articles(articles, keyword)
+    if not articles:
+        print(f"  {keyword}: 관련 기사 없음")
+        return []
     for i, row in enumerate(articles):
         row["score"] = _news_score(row, i)
     articles.sort(key=lambda row: int(row.get("score") or 0), reverse=True)
